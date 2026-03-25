@@ -96,6 +96,73 @@ app.post('/api/notes', (req, res) => {
 // Health check
 app.get('/health', (_, res) => res.json({ ok: true }));
 
+// ── Admin dashboard ───────────────────────────────────────────────────────────
+
+app.get('/admin', (req, res) => {
+  const ADMIN_KEY = process.env.ADMIN_KEY;
+  if (ADMIN_KEY && req.query.key !== ADMIN_KEY) {
+    return res.status(401).send('<h2>401 Unauthorized — add ?key=YOUR_ADMIN_KEY</h2>');
+  }
+
+  const users = loadUsers();
+  const notes = loadNotes();
+  const total = Object.keys(users).length;
+  const doneTodayCount = Object.values(users).filter(u => u.allDone).length;
+  const notDoneCount = total - doneTodayCount;
+
+  const rows = Object.entries(users).map(([uid, u]) => {
+    const userNotes = notes[uid] ? Object.keys(notes[uid]).length : 0;
+    const tz = u.timezoneOffset ?? 0;
+    const tzStr = tz <= 0 ? `UTC+${Math.abs(tz) / 60}` : `UTC-${tz / 60}`;
+    const reg = u.registeredAt ? new Date(u.registeredAt).toLocaleDateString('ru-RU') : '—';
+    return `<tr>
+      <td>${uid}</td>
+      <td>${reg}</td>
+      <td>${tzStr}</td>
+      <td style="color:${u.allDone ? '#4caf50' : '#f44336'}">${u.allDone ? '✅ Выполнено' : '⏳ Не выполнено'}</td>
+      <td>${userNotes}</td>
+    </tr>`;
+  }).join('');
+
+  res.send(`<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Task Plan — Admin</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #1C1A20; color: #fff; padding: 24px; }
+    h1 { font-size: 22px; margin-bottom: 20px; color: #C4395A; }
+    .cards { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 28px; }
+    .card { background: #2A2730; border-radius: 12px; padding: 20px 28px; min-width: 160px; }
+    .card__value { font-size: 36px; font-weight: 800; color: #C4395A; }
+    .card__label { font-size: 13px; color: #999; margin-top: 4px; }
+    table { width: 100%; border-collapse: collapse; background: #2A2730; border-radius: 12px; overflow: hidden; }
+    th { background: #3a3645; padding: 12px 16px; text-align: left; font-size: 13px; color: #aaa; }
+    td { padding: 10px 16px; font-size: 13px; border-top: 1px solid #3a3645; }
+    tr:hover td { background: #322f3d; }
+    .refresh { margin-bottom: 16px; }
+    .refresh a { color: #C4395A; font-size: 13px; text-decoration: none; }
+    .refresh a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <h1>🔥 Task Plan — Developer Dashboard</h1>
+  <div class="cards">
+    <div class="card"><div class="card__value">${total}</div><div class="card__label">Всего пользователей</div></div>
+    <div class="card"><div class="card__value" style="color:#4caf50">${doneTodayCount}</div><div class="card__label">Задачи выполнены сегодня</div></div>
+    <div class="card"><div class="card__value" style="color:#f44336">${notDoneCount}</div><div class="card__label">Задачи не выполнены</div></div>
+  </div>
+  <div class="refresh"><a href="?key=${ADMIN_KEY || ''}">↻ Обновить</a></div>
+  <table>
+    <thead><tr><th>User ID</th><th>Дата регистрации</th><th>Часовой пояс</th><th>Статус задач</th><th>Заметок</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="5" style="text-align:center;color:#999;padding:24px">Пользователей пока нет</td></tr>'}</tbody>
+  </table>
+</body>
+</html>`);
+});
+
 // ── Telegram ──────────────────────────────────────────────────────────────────
 
 async function sendMessage(chatId, text) {
